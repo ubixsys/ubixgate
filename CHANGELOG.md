@@ -10,6 +10,9 @@ interface is listed under **Interface changes** in the release that makes it.
 
 ### Changed
 
+- The `require-approval` job reads the group's `KELPIE_GITLAB_TOKEN`, the token Kelpie's
+  review already uses, so a project needs no token of its own. `APPROVAL_CHECK_TOKEN` still
+  works when it is unset.
 - The Docker Compose demo and `run-local.sh` use uBixVault 1.10.0 (was 1.7.0). The README's
   demo output is a fresh CI capture.
 
