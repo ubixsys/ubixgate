@@ -8,6 +8,11 @@ interface is listed under **Interface changes** in the release that makes it.
 
 ## [Unreleased]
 
+## [0.3.0-beta.2] - 2026-12-21
+
+Token exchange checked against a real Keycloak, and made easier to operate. If you use
+token exchange with Keycloak, upgrade: refusals were recorded as outages.
+
 ### Added
 
 - The audit record says how each call's credential was got, in `credential_source`:
