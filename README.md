@@ -278,6 +278,13 @@ Keycloak refuses an audience the gateway's client may not have, and a token whos
 has ended, with `invalid_request`, so both are `denied`. A wrong client secret is
 `unauthorized_client`, an `upstream_error`: the gateway's setup is wrong, not the caller.
 
+The cost: `invalid_request` also answers a request the provider finds malformed, and the
+gateway cannot tell that apart from a refusal. Keycloak gives the same answer for an
+audience the gateway is set up wrongly to ask for as for one this caller may not have. So a
+setup mistake shows as every caller `denied`, not as an `upstream_error`. Watch for it:
+`ubixgate_token_exchanges_total{outcome="refused"}` rising with no `ok`, and the
+provider's description in the `credential unavailable` log line, say which it is.
+
 ### One limit for every replica
 
 `per_user_per_minute` is counted in memory, so with three replicas a user gets three times
