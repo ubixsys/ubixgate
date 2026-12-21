@@ -22,7 +22,7 @@ trap cleanup EXIT
 
 echo "building into $WORK/bin"
 export GOBIN="$WORK/bin" CGO_ENABLED=0
-go install github.com/cwolsen7905/ubixvault/cmd/ubixvault@v1.7.0   # uBixVault's module path
+go install github.com/cwolsen7905/ubixvault/cmd/ubixvault@v1.10.0   # uBixVault's module path
 go install github.com/ubixsys/ubixshepherd/cmd/shepherd@v0.6.0-beta.1
 (cd "$ROOT" && go build -o "$WORK/bin/" ./cmd/ubixgate ./examples/demo-idp ./examples/tickets)
 export PATH="$WORK/bin:$PATH"
