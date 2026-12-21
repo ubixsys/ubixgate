@@ -172,11 +172,13 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Runtime,
 
 	var g *Gateway
 	for _, uc := range cfg.Upstreams {
-		rt.ups = append(rt.ups, upstream.New(uc, creds, log, func() {
+		up := upstream.New(uc, creds, log, func() {
 			if g != nil {
 				g.Sync()
 			}
-		}))
+		})
+		up.OnExchange(func(outcome string) { rt.metrics.Exchanges.WithLabelValues(uc.Name, outcome).Inc() })
+		rt.ups = append(rt.ups, up)
 	}
 	g = New(Options{PublicURL: cfg.PublicURL, Issuers: issuers, Auth: authn, Policy: pol, Upstreams: rt.ups,
 		Audit: rt.sink, Redactor: red, StateKey: stateKey, PerUserRate: cfg.Limits.PerUserPerMinute, SharedLimit: shared, Metrics: rt.metrics, Log: log})

@@ -32,6 +32,9 @@ type Client struct {
 	secret func(context.Context) (string, error) // the client secret, from Vault
 	hc     *http.Client
 	now    func() time.Time
+	// Observe, when set, is told the outcome of each request to the token endpoint: ok,
+	// refused or unavailable. A token served from the cache makes no request.
+	Observe func(outcome string)
 
 	mu    sync.Mutex
 	cache map[string]*entry
@@ -79,6 +82,9 @@ func (c *Client) Token(ctx context.Context, user, subject string, exp time.Time)
 		// Not the caller's context: others may be waiting on this exchange, and one caller
 		// going away must not fail theirs. The exchange has its own timeout.
 		e.token, ttl, e.err = c.exchange(context.WithoutCancel(ctx), subject)
+		if c.Observe != nil {
+			c.Observe(Outcome(e.err))
+		}
 		e.expires = c.now().Add(ttl - skew)
 		if cap := exp.Add(-skew); cap.Before(e.expires) {
 			e.expires = cap
@@ -178,6 +184,19 @@ func (c *Client) exchange(ctx context.Context, subject string) (string, time.Dur
 		ttl = time.Minute // a token without a lifetime is never kept for long
 	}
 	return body.AccessToken, ttl, nil
+}
+
+// Outcome names an exchange's result for metrics: ok, refused (the provider said no for
+// this caller) or unavailable (anything else).
+func Outcome(err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, secrets.ErrNoSecret):
+		return "refused"
+	default:
+		return "unavailable"
+	}
 }
 
 // unwrapURL drops the request URL from a transport error; it holds no secret, but the

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,6 +59,25 @@ type env struct {
 	audit   string
 	cfg     *config.Config
 	rt      *gateway.Runtime
+	log     *logBuffer
+}
+
+// logBuffer keeps the gateway's log for a test to read while the gateway writes it.
+type logBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 const policyYAML = `
@@ -209,7 +229,8 @@ audit: { sink: file, path: %s, chain_key_file: %s }
 	e.cfg = cfg
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	rt, err := gateway.Build(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.log = &logBuffer{}
+	rt, err := gateway.Build(ctx, cfg, slog.New(slog.NewTextHandler(e.log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +331,12 @@ func readAudit(t *testing.T, path string) []audit.Record {
 		var r audit.Record
 		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
 			t.Fatalf("bad audit line %q: %v", sc.Text(), err)
+		}
+		// Every record of a configured upstream says how its credential is got.
+		sources := map[string]string{"tickets": "vault", "mine": "vault_user", "exch": "exchange",
+			"stdio": "vault", "ownstdio": "vault_user", "idlestdio": "vault_user"}
+		if want, ok := sources[r.Server]; ok && r.CredentialSource != want {
+			t.Errorf("%s %s: credential_source = %q, want %q", r.Server, r.Tool, r.CredentialSource, want)
 		}
 		recs = append(recs, r)
 	}
@@ -594,13 +621,19 @@ func TestClientRequests(t *testing.T) {
 // shadowHits reads ubixgate_shadow_matches_total for rule from /metrics.
 func (e *env) shadowHits(t *testing.T, rule string) int {
 	t.Helper()
+	return e.metric(t, `ubixgate_shadow_matches_total{rule="`+rule+`"}`)
+}
+
+// metric reads one series from /metrics, named with its labels in sorted order; 0 if absent.
+func (e *env) metric(t *testing.T, series string) int {
+	t.Helper()
 	res, err := http.Get(strings.TrimSuffix(e.url, "/mcp") + "/metrics")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
-	prefix := `ubixgate_shadow_matches_total{rule="` + rule + `"} `
+	prefix := series + " "
 	for _, line := range strings.Split(string(b), "\n") {
 		if v, ok := strings.CutPrefix(line, prefix); ok {
 			n, _ := strconv.Atoi(v)
@@ -984,11 +1017,20 @@ func TestTokenExchange(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("audit = %v, want %v", got, want)
 	}
+	for outcome, want := range map[string]int{"ok": 3, "refused": 1, "unavailable": 1} {
+		if got := e.metric(t, `ubixgate_token_exchanges_total{outcome="`+outcome+`",server="exch"}`); got != want {
+			t.Errorf("exchanges %s = %d, want %d", outcome, got, want)
+		}
+	}
 	raw, err := os.ReadFile(e.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range append(subjects, "xt-", "gw-client-secret") {
+	// The provider's reason goes to the operator's log, not into the audit record.
+	if !strings.Contains(e.log.String(), "exchange refused: access_denied") {
+		t.Error("the log does not name the provider's error code")
+	}
+	for _, secret := range append(subjects, "xt-", "gw-client-secret", "access_denied") {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("the audit log holds a token or secret (%.12s...)", secret)
 		}
