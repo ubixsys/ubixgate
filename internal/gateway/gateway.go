@@ -264,6 +264,9 @@ func (g *Gateway) call(ctx context.Context, req *mcp.CallToolRequest) *mcp.CallT
 	rec.ShadowRule = dec.Shadow
 	pspan.SetAttributes(attribute.String("ubixgate.decision", string(dec.Effect)), attribute.String("ubixgate.rule", dec.Rule))
 	pspan.End()
+	if known {
+		rec.CredentialSource = r.up.CredentialSource()
+	}
 	if !dec.Allowed() {
 		if !known {
 			rec.Server = "" // keep made-up names out of metric labels

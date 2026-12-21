@@ -27,6 +27,7 @@ type Metrics struct {
 	// LimitStoreErrors counts calls limited by this replica alone because the shared
 	// store failed or was backing off.
 	LimitStoreErrors prometheus.Counter
+	Exchanges        *prometheus.CounterVec // server, outcome: requests to the token endpoint
 }
 
 // NewMetrics registers the series on a fresh registry, with Go and process collectors.
@@ -52,8 +53,11 @@ func NewMetrics() *Metrics {
 		LimitStoreErrors: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "ubixgate_limit_store_errors_total", Help: "Calls limited per replica because the shared limit store failed.",
 		}),
+		Exchanges: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "ubixgate_token_exchanges_total", Help: "Token exchanges sent to the identity provider, by upstream and outcome (ok, refused, unavailable).",
+		}, []string{"server", "outcome"}),
 	}
-	m.Registry.MustRegister(m.Calls, m.CallDuration, m.AuthFailures, m.UpstreamUp, m.ShadowHits, m.LimitStoreErrors,
+	m.Registry.MustRegister(m.Calls, m.CallDuration, m.AuthFailures, m.UpstreamUp, m.ShadowHits, m.LimitStoreErrors, m.Exchanges,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }

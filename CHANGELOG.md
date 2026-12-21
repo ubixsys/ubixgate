@@ -8,6 +8,20 @@ interface is listed under **Interface changes** in the release that makes it.
 
 ## [Unreleased]
 
+### Added
+
+- The audit record says how each call's credential was got, in `credential_source`:
+  `exchange`, `vault_user` or `vault`.
+- `ubixgate_token_exchanges_total{server,outcome}` counts the requests to the identity
+  provider's token endpoint, by outcome: `ok`, `refused` or `unavailable`. A token served
+  from the cache is not counted, so comparing it with `ubixgate_tool_calls_total` shows how
+  often the cache saved a request.
+
+### Interface changes
+
+- Audit record: the field `credential_source`, added. Existing fields are unchanged.
+- Metrics: `ubixgate_token_exchanges_total`.
+
 ## [0.3.0-beta.1] - 2026-12-18
 
 The minor number moves because this beta adds capability: token exchange and a call

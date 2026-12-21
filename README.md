@@ -254,6 +254,10 @@ cached token is dropped and the call is retried once with a new exchange.
 The catalog secret is never used for a call. Exchange needs `identity.mode: jwt`, an
 HTTP upstream and an `https` token URL (`http` only on a loopback host). Neither the
 caller's token, the issued token nor the client secret is logged or audited.
+The provider's error code, such as `invalid_target`, is in the gateway's `credential
+unavailable` log line and never in the audit record. Each request to the provider is
+counted in `ubixgate_token_exchanges_total{server,outcome}` (`ok`, `refused`,
+`unavailable`), and the audit record names the source as `credential_source: exchange`.
 
 Tested against an in-process fake provider only, with `client_secret` authentication in
 HTTP Basic (RFC 6749 section 2.3.1). Keycloak 26.2 and later support standard token
@@ -452,6 +456,7 @@ One JSON object per line. Field names are a versioned interface.
 | `time`, `request_id` | When, and an ID also returned to the client in the result's `_meta` |
 | `user`, `groups`, `client` | From the token. `client` comes from a signed claim |
 | `forwarded_groups` | The groups attached to the call under `forward_groups`. Absent when there were none, or when the credential could not be read and nothing was sent. With status `upstream_error` or `timeout` the request may not have reached the upstream |
+| `credential_source` | How the upstream's credential is got: `exchange`, `vault_user` (a `{user}` path), or `vault`. Absent when the upstream has none. Set for a known tool even when the call is denied |
 | `client_declared` | What the client says it is. Recorded, never trusted |
 | `server`, `tool` | The upstream and the full tool name |
 | `client_request` | Set on the record for an upstream's request to the client: `elicitation`, `sampling` or `roots`. It shares the `request_id` of the call that made it |
@@ -506,7 +511,7 @@ docker build -t ubixgate .                   # distroless, non-root; or use the 
 | `/.well-known/oauth-protected-resource/mcp` | RFC 9728 metadata naming the issuer |
 | `/healthz` | The process is up |
 | `/readyz` | Every upstream connected and listed, and Vault healthy; otherwise 503 naming what is not |
-| `/metrics` | Prometheus: `ubixgate_tool_calls_total{server,decision,status}`, `ubixgate_tool_call_duration_seconds`, `ubixgate_auth_failures_total`, `ubixgate_upstream_up`, `ubixgate_shadow_matches_total{rule}`, `ubixgate_limit_store_errors_total` |
+| `/metrics` | Prometheus: `ubixgate_tool_calls_total{server,decision,status}`, `ubixgate_tool_call_duration_seconds`, `ubixgate_auth_failures_total`, `ubixgate_upstream_up`, `ubixgate_shadow_matches_total{rule}`, `ubixgate_limit_store_errors_total`, `ubixgate_token_exchanges_total{server,outcome}` |
 
 With a `tracing` block, each MCP request is traced with OpenTelemetry and exported over
 OTLP/HTTP: spans for the request, `auth`, `tools/call`, `policy`, `credential` (HTTP

@@ -42,19 +42,22 @@ type Record struct {
 	Groups    []string  `json:"groups,omitempty"`
 	// ForwardedGroups are the groups attached to the call under forward_groups; empty when
 	// the credential could not be read, since then nothing was sent.
-	ForwardedGroups []string       `json:"forwarded_groups,omitempty"`
-	Client          string         `json:"client,omitempty"`
-	ClientDeclared  string         `json:"client_declared,omitempty"`
-	Server          string         `json:"server,omitempty"`
-	Tool            string         `json:"tool"`
-	ClientRequest   string         `json:"client_request,omitempty"` // sampling, elicitation or roots; empty for the call itself
-	Decision        string         `json:"decision"`
-	Rule            string         `json:"rule"`
-	ShadowRule      string         `json:"shadow_rule,omitempty"` // a shadow rule that matched; it decided nothing
-	Status          string         `json:"status"`
-	Reason          string         `json:"reason,omitempty"`
-	LatencyMS       int64          `json:"latency_ms"`
-	Args            map[string]any `json:"args,omitempty"`
+	ForwardedGroups []string `json:"forwarded_groups,omitempty"`
+	// CredentialSource is how the upstream's credential is got: exchange, vault_user or
+	// vault; empty when it has none. Set for a known tool even when the call is refused.
+	CredentialSource string         `json:"credential_source,omitempty"`
+	Client           string         `json:"client,omitempty"`
+	ClientDeclared   string         `json:"client_declared,omitempty"`
+	Server           string         `json:"server,omitempty"`
+	Tool             string         `json:"tool"`
+	ClientRequest    string         `json:"client_request,omitempty"` // sampling, elicitation or roots; empty for the call itself
+	Decision         string         `json:"decision"`
+	Rule             string         `json:"rule"`
+	ShadowRule       string         `json:"shadow_rule,omitempty"` // a shadow rule that matched; it decided nothing
+	Status           string         `json:"status"`
+	Reason           string         `json:"reason,omitempty"`
+	LatencyMS        int64          `json:"latency_ms"`
+	Args             map[string]any `json:"args,omitempty"`
 	// Chain is set by a chained sink, always as the last field: the HMAC of the previous
 	// record's chain and this line without it. See Verify.
 	Chain string `json:"chain,omitempty"`

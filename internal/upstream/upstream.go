@@ -400,6 +400,28 @@ func exchanged(ctx context.Context, ex *exchange.Client, user string) (string, e
 	return ex.Token(ctx, user, sub.token, sub.exp)
 }
 
+// CredentialSource says how calls get their credential: exchange, vault_user (a per-user
+// Vault path), vault, or "" when the upstream has none.
+func (u *Upstream) CredentialSource() string {
+	switch cr := u.cfg.Credential; {
+	case cr == nil:
+		return ""
+	case cr.Exchange != nil:
+		return "exchange"
+	case cr.PerUser():
+		return "vault_user"
+	default:
+		return "vault"
+	}
+}
+
+// OnExchange sets the function told each token exchange's outcome, for metrics.
+func (u *Upstream) OnExchange(observe func(outcome string)) {
+	if u.ex != nil {
+		u.ex.Observe = observe
+	}
+}
+
 // Forwarded is the part of groups this upstream is sent; none without forward_groups.
 func (u *Upstream) Forwarded(groups []string) []string {
 	if u.cfg.ForwardGroups == nil {
