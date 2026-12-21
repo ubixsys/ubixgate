@@ -84,8 +84,8 @@ by a one-shot script), a toy identity provider that mints real signed tokens for
 without a service token stored in Vault, and [uBixShepherd](https://github.com/ubixsys/ubixshepherd)
 as a stdio upstream. `demo.sh` speaks MCP with plain curl so every request is visible.
 
-This is the real output of the Docker Compose demo (uBixVault 1.7.0, uBixShepherd
-0.6.0-beta.1), as CI captured it on 2026-11-20. CI runs the Compose demo on every change
+This is the real output of the Docker Compose demo (uBixVault 1.10.0, uBixShepherd
+0.6.0-beta.1), as CI captured it on 2026-12-21. CI runs the Compose demo on every change
 (`bin/ci/demo-compose.sh`), fails unless the 401, the service-token call and both denials
 appear, and keeps the output as the job's `demo-output.txt` artifact.
 `examples/demo/run-local.sh` runs the same script against the same config without Docker;
@@ -101,6 +101,7 @@ alice sees:
   shepherd__lane_list
   shepherd__run_list
   shepherd__shepherd_status
+  tickets__ticket_close
   tickets__ticket_create
   tickets__ticket_delete
   tickets__ticket_list
@@ -123,7 +124,7 @@ alice deletes a ticket outside myorg/:
   ERROR: denied by rule default-deny
 
 == 5. The audit log: one line per call, argument values redacted unless a rule keeps them
-{"user":"alice","tool":"tickets__ticket_create","decision":"allow","rule":"devs-tickets-own-project","status":"ok","latency_ms":1,"args":{"project":"myorg/web","title":"[redacted]"}}
+{"user":"alice","tool":"tickets__ticket_create","decision":"allow","rule":"devs-tickets-own-project","status":"ok","latency_ms":0,"args":{"project":"myorg/web","title":"[redacted]"}}
 {"user":"alice","tool":"shepherd__lane_list","decision":"allow","rule":"devs-read-shepherd","status":"ok","latency_ms":1,"args":null}
 {"user":"bob","tool":"tickets__ticket_delete","decision":"deny","rule":"contractors-no-writes","status":"denied","latency_ms":0,"args":{"id":"[redacted]","project":"[redacted]"}}
 {"user":"alice","tool":"tickets__ticket_delete","decision":"deny","rule":"default-deny","status":"denied","latency_ms":0,"args":{"id":"[redacted]","project":"[redacted]"}}
@@ -604,7 +605,7 @@ policy allows can still do everything that call can do.
 
 | Area | State |
 |---|---|
-| Vault servers | Tested against uBixVault (1.7.0, in CI through the Compose demo) and HashiCorp Vault (1.18, in CI against a dev-mode container). The HashiCorp run covers AppRole login, KV v2 reads, token renewal, a database lease and its revoke; the `kubernetes` and `token` logins are tested against fakes only. Other Vault-compatible servers (OpenBao and the like) are untried. See [docs/vault.md](docs/vault.md) |
+| Vault servers | Tested against uBixVault (1.10.0, in CI through the Compose demo) and HashiCorp Vault (1.18, in CI against a dev-mode container). The HashiCorp run covers AppRole login, KV v2 reads, token renewal, a database lease and its revoke; the `kubernetes` and `token` logins are tested against fakes only. Other Vault-compatible servers (OpenBao and the like) are untried. See [docs/vault.md](docs/vault.md) |
 | Upstream credentials | One service credential per upstream, or, for HTTP upstreams, one per user read from a `{user}` path, which an administrator stores in Vault for each person, or, for HTTP upstreams, one per user by token exchange at the identity provider (RFC 8693). With a service credential, upstream logs see the gateway and the audit log is the per-user record. Token exchange is tested against a fake provider and, in CI, Keycloak 26.4, and authenticates with a client secret; `private_key_jwt` is not built. A per-user stdio upstream runs one process per caller, all as the gateway's own OS user |
 | Policy engine | The YAML rules only. The evaluator sits behind one interface so another engine could be added |
 | Leases | A dynamic secret's lease caps the cache, read from the envelope (HashiCorp Vault) or from inside `data` (uBixVault). A lease the gateway stops using is revoked: after the longest upstream timeout when the cache replaces or drops it (an expired value nobody asks for again is dropped within a minute), when a stdio process holding it stops, and at shutdown. A revoke that fails is logged and the lease expires on its own. A gateway that is killed revokes nothing |

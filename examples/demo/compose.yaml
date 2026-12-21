@@ -8,7 +8,7 @@ services:
   # only: the vault is reachable just on this compose network and holds throwaway values.
   # Never run uBixVault like this anywhere else.
   ubixvault:
-    image: ghcr.io/ubixsys/ubixvault:1.7.0
+    image: ghcr.io/ubixsys/ubixvault:1.10.0
     command: ["server", "-listen", "0.0.0.0:8200", "-data", "/var/lib/ubixvault", "-dev-no-tls"]
     tmpfs: ["/var/lib/ubixvault:uid=65532,gid=65532"]
 

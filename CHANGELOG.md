@@ -8,6 +8,11 @@ interface is listed under **Interface changes** in the release that makes it.
 
 ## [Unreleased]
 
+### Changed
+
+- The Docker Compose demo and `run-local.sh` use uBixVault 1.10.0 (was 1.7.0). The README's
+  demo output is a fresh CI capture.
+
 ## [0.3.0-beta.2] - 2026-12-21
 
 Token exchange checked against a real Keycloak, and made easier to operate. If you use
