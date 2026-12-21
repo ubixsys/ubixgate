@@ -31,10 +31,19 @@ cli() { docker exec "$valkey_c" valkey-cli --no-auth-warning -a "$admin" "$@"; }
 docker network create "$net" >/dev/null
 docker run -d --name "$valkey_c" --network "$net" --network-alias valkey "$VALKEY_IMAGE" \
 	valkey-server --requirepass "$admin" >/dev/null
+# Ready means reachable over the job's network, the way the test dials it: a ping from
+# inside the container can answer before a fresh network routes to it (the test's first
+# dial then timed out after a second).
+ready=
 for _ in $(seq 1 30); do
-	cli ping 2>/dev/null | grep -q PONG && break
+	if docker run --rm --network "$net" "$VALKEY_IMAGE" \
+		valkey-cli -h valkey --no-auth-warning -a "$admin" ping 2>/dev/null | grep -q PONG; then
+		ready=1
+		break
+	fi
 	sleep 1
 done
+[ -n "$ready" ] || { echo "valkey: not reachable over $net after 30 tries"; exit 1; }
 cli info server | grep -E '^valkey_version'
 cli acl setuser gate on ">$pass" '~gw:*' +incr +expire >/dev/null
 
