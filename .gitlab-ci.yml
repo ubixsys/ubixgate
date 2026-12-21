@@ -165,6 +165,21 @@ valkey:
     paths: [valkey-output.txt]
     expire_in: 1 week
 
+# Token exchange against a real Keycloak (bin/ci/keycloak.sh, realm in test/keycloak).
+# Publishes no host ports. It pulls the Keycloak and Go images, so it needs network access.
+# Allowed to fail while it settles; it becomes required once it has passed reliably.
+keycloak:
+  extends: .every_pipeline
+  tags: [shell]
+  timeout: 15 minutes
+  allow_failure: true
+  script:
+    - bash bin/ci/keycloak.sh
+  artifacts:
+    when: always
+    paths: [keycloak-output.txt]
+    expire_in: 1 week
+
 # dev -> main. main only ever moves by fast-forward from a green dev (bin/promote.sh, which
 # fails closed and never forces). Runs only on a push pipeline of dev, after every check
 # above has passed. Needs the GITLAB_PROMOTE_TOKEN CI variable (masked and protected).
