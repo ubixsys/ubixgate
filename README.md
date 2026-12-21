@@ -248,7 +248,7 @@ cached token is dropped and the call is retried once with a new exchange.
 
 | Outcome | Audit status | Reason |
 |---|---|---|
-| The provider refuses (`invalid_grant`, `access_denied`, `invalid_target`) | `denied` | `credential_unavailable` |
+| The provider refuses (`invalid_grant`, `access_denied`, `invalid_target`, `invalid_request`) | `denied` | `credential_unavailable` |
 | The provider cannot be reached, answers 5xx or anything else, or the client secret is missing | `upstream_error` | `credential_unavailable` |
 
 The catalog secret is never used for a call. Exchange needs `identity.mode: jwt`, an
@@ -259,13 +259,31 @@ unavailable` log line and never in the audit record. Each request to the provide
 counted in `ubixgate_token_exchanges_total{server,outcome}` (`ok`, `refused`,
 `unavailable`), and the audit record names the source as `credential_source: exchange`.
 
-Tested against an in-process fake provider only, with `client_secret` authentication in
-HTTP Basic (RFC 6749 section 2.3.1). Keycloak 26.2 and later support standard token
-exchange: give the gateway a confidential client with token exchange enabled, and allow
-it the upstream's audience. Keycloak also expects the caller's token to name that client
-in its `aud`, beside the gateway's own URL (an audience mapper on the agents' client).
-This setup has not been tried against a real Keycloak yet. `private_key_jwt` client
-authentication is not built.
+Client authentication is `client_secret` in HTTP Basic (RFC 6749 section 2.3.1);
+`private_key_jwt` is not built. The provider's error code and, when it is plain text, its
+`error_description` go in the gateway's log line, so a refusal can be told from a mistake
+in the provider's setup.
+
+**Keycloak.** CI runs token exchange against Keycloak 26.4 with the realm in
+`test/keycloak/work-realm.json`, which is the setup below in a form you can import:
+
+- The gateway's client (`ubixgate`): confidential, with *Standard token exchange* on, and
+  an *Audience* mapper adding the upstream's client (`reports`). The mapper is what makes
+  that audience one the gateway may ask for.
+- The agents' client: an *Audience* mapper adding `ubixgate`, since Keycloak exchanges only
+  a token that names the requesting client in its `aud`. The gateway also needs its own URL
+  there, so in a real setup add both.
+
+Keycloak refuses an audience the gateway's client may not have, and a token whose session
+has ended, with `invalid_request`, so both are `denied`. A wrong client secret is
+`unauthorized_client`, an `upstream_error`: the gateway's setup is wrong, not the caller.
+
+The cost: `invalid_request` also answers a request the provider finds malformed, and the
+gateway cannot tell that apart from a refusal. Keycloak gives the same answer for an
+audience the gateway is set up wrongly to ask for as for one this caller may not have. So a
+setup mistake shows as every caller `denied`, not as an `upstream_error`. Watch for it:
+`ubixgate_token_exchanges_total{outcome="refused"}` rising with no `ok`, and the
+provider's description in the `credential unavailable` log line, say which it is.
 
 ### One limit for every replica
 
@@ -587,7 +605,7 @@ policy allows can still do everything that call can do.
 | Area | State |
 |---|---|
 | Vault servers | Tested against uBixVault (1.7.0, in CI through the Compose demo) and HashiCorp Vault (1.18, in CI against a dev-mode container). The HashiCorp run covers AppRole login, KV v2 reads, token renewal, a database lease and its revoke; the `kubernetes` and `token` logins are tested against fakes only. Other Vault-compatible servers (OpenBao and the like) are untried. See [docs/vault.md](docs/vault.md) |
-| Upstream credentials | One service credential per upstream, or, for HTTP upstreams, one per user read from a `{user}` path, which an administrator stores in Vault for each person, or, for HTTP upstreams, one per user by token exchange at the identity provider (RFC 8693). With a service credential, upstream logs see the gateway and the audit log is the per-user record. Token exchange is tested against a fake provider only, and authenticates with a client secret; `private_key_jwt` is not built. A per-user stdio upstream runs one process per caller, all as the gateway's own OS user |
+| Upstream credentials | One service credential per upstream, or, for HTTP upstreams, one per user read from a `{user}` path, which an administrator stores in Vault for each person, or, for HTTP upstreams, one per user by token exchange at the identity provider (RFC 8693). With a service credential, upstream logs see the gateway and the audit log is the per-user record. Token exchange is tested against a fake provider and, in CI, Keycloak 26.4, and authenticates with a client secret; `private_key_jwt` is not built. A per-user stdio upstream runs one process per caller, all as the gateway's own OS user |
 | Policy engine | The YAML rules only. The evaluator sits behind one interface so another engine could be added |
 | Leases | A dynamic secret's lease caps the cache, read from the envelope (HashiCorp Vault) or from inside `data` (uBixVault). A lease the gateway stops using is revoked: after the longest upstream timeout when the cache replaces or drops it (an expired value nobody asks for again is dropped within a minute), when a stdio process holding it stops, and at shutdown. A revoke that fails is logged and the lease expires on its own. A gateway that is killed revokes nothing |
 | Requests to the client | Elicitation, sampling and roots pass through only between a 2026-07-28 client and a 2026-07-28 upstream, when a rule allows them. Clients and upstreams on 2025-11-25 are refused them. Without a shared `request_state_key_file`, a retry must reach the same replica |

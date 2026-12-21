@@ -16,6 +16,15 @@ interface is listed under **Interface changes** in the release that makes it.
   provider's token endpoint, by outcome: `ok`, `refused` or `unavailable`. A token served
   from the cache is not counted, so comparing it with `ubixgate_tool_calls_total` shows how
   often the cache saved a request.
+- CI runs token exchange against a real Keycloak 26.4: an allowed audience, an audience not
+  allowed, a token whose session ended, and a wrong client secret.
+
+### Fixed
+
+- Token exchange: a provider answering `invalid_request` refused the caller (RFC 8693 uses
+  it for a subject token it will not accept, and Keycloak also for an audience the gateway
+  may not have). The call was recorded as `upstream_error`; it is now `denied`. The log
+  line also carries the provider's `error_description` when it is plain text.
 
 ### Interface changes
 

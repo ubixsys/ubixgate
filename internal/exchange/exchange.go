@@ -23,8 +23,9 @@ import (
 const skew = 30 * time.Second
 
 // refused are the provider's answers that mean "not for this caller": the call is
-// denied. Any other failure is an outage.
-var refused = map[string]bool{"invalid_grant": true, "access_denied": true, "invalid_target": true}
+// denied. Any other failure is an outage. RFC 8693 answers invalid_request for a subject
+// token it will not accept, and Keycloak also for an audience the client may not have.
+var refused = map[string]bool{"invalid_grant": true, "access_denied": true, "invalid_target": true, "invalid_request": true}
 
 // Client exchanges tokens for one upstream and caches the results per user.
 type Client struct {
@@ -167,15 +168,16 @@ func (c *Client) exchange(ctx context.Context, subject string) (string, time.Dur
 		TokenType   string `json:"token_type"`
 		ExpiresIn   int64  `json:"expires_in"`
 		Error       string `json:"error"`
+		Description string `json:"error_description"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body); err != nil && resp.StatusCode == http.StatusOK {
 		return "", 0, fmt.Errorf("%w: exchange: unreadable answer", secrets.ErrUnavailable)
 	}
 	switch {
 	case resp.StatusCode != http.StatusOK && refused[body.Error]:
-		return "", 0, fmt.Errorf("%w: exchange refused: %s", secrets.ErrNoSecret, body.Error)
+		return "", 0, fmt.Errorf("%w: exchange refused: %s%s", secrets.ErrNoSecret, body.Error, describe(body.Description))
 	case resp.StatusCode != http.StatusOK:
-		return "", 0, fmt.Errorf("%w: exchange failed: HTTP %d %s", secrets.ErrUnavailable, resp.StatusCode, safeCode(body.Error))
+		return "", 0, fmt.Errorf("%w: exchange failed: HTTP %d %s%s", secrets.ErrUnavailable, resp.StatusCode, safeCode(body.Error), describe(body.Description))
 	case body.AccessToken == "" || !strings.EqualFold(body.TokenType, "bearer"):
 		return "", 0, fmt.Errorf("%w: exchange: no bearer access_token in the answer", secrets.ErrUnavailable)
 	}
@@ -207,6 +209,15 @@ func unwrapURL(err error) error {
 		return ue.Err
 	}
 	return err
+}
+
+// describe quotes the provider's error_description for the log, when it uses only the
+// characters RFC 6749 allows there, so a hostile answer cannot write into the log.
+func describe(d string) string {
+	if d == "" || len(d) > 200 || strings.ContainsFunc(d, func(r rune) bool { return r < 0x20 || r > 0x7e || r == '"' || r == '\\' }) {
+		return ""
+	}
+	return " (" + d + ")"
 }
 
 // safeCode keeps an error code only if it looks like one (RFC 6749 error codes are
