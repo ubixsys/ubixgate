@@ -42,7 +42,7 @@ targets, `make dist` their archives and `SHA256SUMS`.
 | `internal/gateway` | The MCP server front: list and call, the per-call steps |
 | `internal/audit` | Record type, redaction, JSON-lines sink |
 | `internal/ops` | `/healthz`, `/readyz`, `/metrics`, `slog` setup |
-| `test/` | Integration tests with an in-process fake IdP, fake Vault and fake upstreams |
+| `test/` | Integration tests with an in-process fake IdP, fake Vault and fake upstreams; real HashiCorp Vault, Valkey and Keycloak runs in CI (`bin/ci/`) |
 | `examples/` | The demo: compose file, demo IdP, fake upstream, `demo.sh` |
 
 Rules for the code:

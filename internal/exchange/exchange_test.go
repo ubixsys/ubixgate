@@ -110,6 +110,7 @@ func TestTokenErrors(t *testing.T) {
 		{400, `{"error":"invalid_grant"}`, true},
 		{403, `{"error":"access_denied"}`, true},
 		{400, `{"error":"invalid_target"}`, true},
+		{400, `{"error":"invalid_request","error_description":"Requested audience not available: payroll"}`, true},
 		{401, `{"error":"invalid_client"}`, false},
 		{503, `{"error":"temporarily_unavailable"}`, false},
 		{500, `not json`, false},
@@ -117,6 +118,7 @@ func TestTokenErrors(t *testing.T) {
 		{200, `{"access_token":"a","token_type":"mac"}`, false},
 		{200, `{"token_type":"Bearer","expires_in":60}`, false},
 		{400, `{"error":"bad\ncode"}`, false},
+		{401, `{"error":"unauthorized_client","error_description":"bad\nline"}`, false},
 	} {
 		c, _ := newClient(t, tc.status, tc.body)
 		_, err := c.Token(context.Background(), "carol", subjectToken, time.Now().Add(time.Hour))
@@ -180,5 +182,20 @@ func TestTokenLeaderCancelled(t *testing.T) {
 	}
 	if n.Load() != 1 {
 		t.Errorf("exchanges = %d, want 1", n.Load())
+	}
+}
+
+// The provider's description reaches the log only when it is plain text.
+func TestErrorDescription(t *testing.T) {
+	c, _ := newClient(t, 400, `{"error":"invalid_request","error_description":"Requested audience not available: payroll"}`)
+	_, err := c.Token(context.Background(), "carol", subjectToken, time.Now().Add(time.Hour))
+	if err == nil || !strings.HasSuffix(err.Error(), "invalid_request (Requested audience not available: payroll)") {
+		t.Errorf("err = %v", err)
+	}
+	for _, d := range []string{`a\"b`, "a\\nb", strings.Repeat("x", 201)} {
+		c, _ := newClient(t, 400, `{"error":"invalid_request","error_description":"`+d+`"}`)
+		if _, err := c.Token(context.Background(), "carol", subjectToken, time.Now().Add(time.Hour)); err == nil || strings.Contains(err.Error(), "(") {
+			t.Errorf("%q: err = %v", d, err)
+		}
 	}
 }

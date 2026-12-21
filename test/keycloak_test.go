@@ -70,7 +70,7 @@ func TestKeycloak(t *testing.T) {
 	alice2, _ := login(t, realm, "alice", "alice-pass")
 	_, err = wrong.Token(ctx, "alice", alice2, time.Now().Add(5*time.Minute))
 	t.Logf("exchange with a wrong client secret: %v", err)
-	if err == nil || errors.Is(err, secrets.ErrNoSecret) || strings.Contains(err.Error(), "not-the-secret") {
+	if err == nil || errors.Is(err, secrets.ErrNoSecret) || strings.Contains(err.Error(), "not-the-secret") || strings.Contains(err.Error(), alice2) {
 		t.Errorf("a wrong client secret is the gateway's fault, an outage: got %v", err)
 	}
 }
